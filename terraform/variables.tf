@@ -35,6 +35,25 @@ variable "anthropic_api_key" {
   default     = ""
 }
 
+variable "langfuse_secret_key" {
+  type        = string
+  description = "Langfuse Secret Key for LLM observability and tracing"
+  sensitive   = true
+  default     = ""
+}
+
+variable "langfuse_public_key" {
+  type        = string
+  description = "Langfuse Public Key"
+  default     = ""
+}
+
+variable "langfuse_base_url" {
+  type        = string
+  description = "Langfuse API host URL"
+  default     = "https://us.cloud.langfuse.com"
+}
+
 variable "cron_schedule" {
   type        = string
   description = "Cron expression for EventBridge trigger (default: 15 past every hour)"

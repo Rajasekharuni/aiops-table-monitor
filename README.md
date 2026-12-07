@@ -38,17 +38,19 @@ It detects silent ingestion drops, dispatches **Ops Alerts after 1 hour of zero 
        │     │ (Sonnet 3.7 / Haiku)   │  & 2-3 immediate triage checks)
        │     └──────────┬─────────────┘
        │                │
-       ▼                ▼
- ┌────────────────────────┐
- │  SSM Parameter Store   │ (Tracks consecutive breach count & incident start)
- └───────────┬────────────┘
-             │
-             ├────────────────────────────────────────┐
-             ▼                                        ▼
- ┌────────────────────────┐              ┌────────────────────────┐
- │    SNS: Ops Alerts     │              │  SNS: Escalations      │
- │ (Triggered on Hour 1)  │              │ (Triggered on Hour 2)  │
- └────────────────────────┘              └────────────────────────┘
+       │                ├────────────────────────────────────────┐
+       │                ▼                                        ▼
+       ▼     ┌────────────────────────┐              ┌────────────────────────┐
+ ┌───────────┤  SSM Parameter Store   │              │   Langfuse Dashboard   │ (LLM traces, latency,
+ │           │ (Consecutive breaches) │              │   (OpenTelemetry)      │  prompts & token usage)
+ │           └──────────┬─────────────┘              └────────────────────────┘
+ │                      │
+ └──────────────────────┼────────────────────────────────────────┐
+                        ▼                                        ▼
+             ┌────────────────────────┐              ┌────────────────────────┐
+             │    SNS: Ops Alerts     │              │  SNS: Escalations      │
+             │ (Triggered on Hour 1)  │              │ (Triggered on Hour 2)  │
+             └────────────────────────┘              └────────────────────────┘
 ```
 
 ---
@@ -140,6 +142,7 @@ aiops-table-monitor/
 ├── lambda/
 │   ├── monitor.py                      # Core AWS Lambda handler and decision engine
 │   ├── claude_analyzer.py              # Anthropic Claude API client & prompt engineer
+│   ├── langfuse_tracer.py              # Zero-dependency Langfuse OpenTelemetry tracer
 │   ├── sanitizer.py                    # Local PII & secret redactor
 │   └── requirements.txt                # Python runtime dependencies
 ├── scripts/
@@ -228,6 +231,9 @@ terraform apply
 | `ESCALATION_HOURS` | `2` | Number of consecutive breaching hours before manager escalation |
 | `SSM_STATE_PARAM` | `/aiops/table_transactions/state` | SSM Parameter Store path for tracking state |
 | `SSM_API_KEY_PARAM` | `/aiops/anthropic-api-key` | SSM Parameter Store path holding the Anthropic API key |
+| `LANGFUSE_SECRET_KEY` | *(Optional)* | Langfuse Secret Key (`sk-lf-...`) for LLM observability |
+| `LANGFUSE_PUBLIC_KEY` | *(Optional)* | Langfuse Public Key (`pk-lf-...`) |
+| `LANGFUSE_BASE_URL` | `https://us.cloud.langfuse.com` | Langfuse Cloud or self-hosted API host |
 | `SNS_ALERT_TOPIC_ARN` | *(Generated)* | Ops team alert topic |
 | `SNS_ESCALATE_TOPIC_ARN`| *(Generated)* | Management team escalation topic |
 | `LOG_GROUP_NAME` | `/aws/data-pipeline/table_transactions` | CloudWatch Log Group to query for errors |

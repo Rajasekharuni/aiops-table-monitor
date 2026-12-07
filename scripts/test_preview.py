@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 
 from sanitizer import sanitize_log_lines
 from claude_analyzer import ClaudeAnalyzer
+from langfuse_tracer import LangfuseTracer
 from monitor import format_alert_email, format_recovery_email
 
 def run_preview():
@@ -26,10 +27,19 @@ def run_preview():
     print("=" * 70)
 
     api_key = os.environ.get("ANTHROPIC_API_KEY")
+    lf_secret = os.environ.get("LANGFUSE_SECRET_KEY")
+    lf_public = os.environ.get("LANGFUSE_PUBLIC_KEY")
+    lf_url = os.environ.get("LANGFUSE_BASE_URL", "https://us.cloud.langfuse.com")
+
     if not api_key:
         print("\n[NOTE] ANTHROPIC_API_KEY environment variable not detected.")
         print("Set it via: export ANTHROPIC_API_KEY=\"your-key\" to generate live Claude insights.")
         print("Running in dry-run mode with simulated Claude output.\n")
+
+    if lf_secret:
+        print(f"[INFO] Langfuse tracing is enabled (Host: {lf_url})")
+    else:
+        print("[NOTE] LANGFUSE_SECRET_KEY not set. Set it to emit live Langfuse traces.\n")
 
     # Mock Data: Normal ingestion dropping to 0
     mock_trend = [
@@ -62,9 +72,11 @@ def run_preview():
     print("--- 2. Simulating Hour 1: Level 1 Ops Alert ---")
     print("=" * 70)
 
+    tracer = LangfuseTracer(secret_key=lf_secret, public_key=lf_public, base_url=lf_url) if lf_secret else None
+
     if api_key:
         print("Invoking Claude via Anthropic API...")
-        analyzer = ClaudeAnalyzer(api_key=api_key)
+        analyzer = ClaudeAnalyzer(api_key=api_key, tracer=tracer)
         claude_diagnosis = analyzer.analyze_incident(
             table_name="Table_Transactions",
             consecutive_hours=1,
@@ -85,6 +97,21 @@ def run_preview():
             "2. Verify consumer group lag and restart stalled ingestion worker nodes.\n"
             "3. Confirm database storage and CPU limits are not throttled."
         )
+        if tracer and tracer.is_enabled:
+            import time
+            now_sec = time.time()
+            t_id = tracer.trace_incident(
+                table_name="Table_Transactions",
+                severity="LEVEL 1 - OPS ALERT",
+                consecutive_hours=1,
+                prompt="Preview simulation prompt: Table_Transactions 0 records",
+                completion=claude_diagnosis,
+                model="claude-3-7-sonnet-20250219",
+                start_time_sec=now_sec - 1.2,
+                end_time_sec=now_sec,
+                usage={"input": 285, "output": 110, "total": 395}
+            )
+            print(f"[LANGFUSE] Trace sent to {lf_url}! Trace ID: {t_id}")
 
     alert_email = format_alert_email(
         severity="LEVEL 1 - OPS ALERT",

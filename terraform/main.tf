@@ -88,6 +88,13 @@ resource "aws_ssm_parameter" "anthropic_key" {
   value = var.anthropic_api_key
 }
 
+resource "aws_ssm_parameter" "langfuse_secret" {
+  count = var.langfuse_secret_key != "" ? 1 : 0
+  name  = "/aiops/langfuse-secret-key"
+  type  = "SecureString"
+  value = var.langfuse_secret_key
+}
+
 # -----------------------------------------------------------------------------
 # IAM Role & Policies for Lambda
 # -----------------------------------------------------------------------------
@@ -131,7 +138,8 @@ resource "aws_iam_role_policy" "lambda_policy" {
         ]
         Resource = [
           aws_ssm_parameter.state.arn,
-          "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/aiops/anthropic-api-key"
+          "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/aiops/anthropic-api-key",
+          "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/aiops/langfuse-secret-key"
         ]
       },
       {
@@ -199,17 +207,20 @@ resource "aws_lambda_function" "monitor" {
 
   environment {
     variables = {
-      TABLE_NAME             = var.table_name
-      DATABASE_NAME          = var.database_name
-      TIMESTAMP_COLUMN       = var.timestamp_column
-      ATHENA_WORKGROUP       = var.athena_workgroup
-      ATHENA_OUTPUT_S3       = "s3://${aws_s3_bucket.athena_results.id}/"
-      SSM_STATE_PARAM        = aws_ssm_parameter.state.name
-      SSM_API_KEY_PARAM      = "/aiops/anthropic-api-key"
-      SNS_ALERT_TOPIC_ARN    = aws_sns_topic.ops_alerts.arn
-      SNS_ESCALATE_TOPIC_ARN = aws_sns_topic.manager_escalations.arn
-      THRESHOLD_MIN_RECORDS  = "0"
-      ESCALATION_HOURS       = "2"
+      TABLE_NAME                = var.table_name
+      DATABASE_NAME             = var.database_name
+      TIMESTAMP_COLUMN          = var.timestamp_column
+      ATHENA_WORKGROUP          = var.athena_workgroup
+      ATHENA_OUTPUT_S3          = "s3://${aws_s3_bucket.athena_results.id}/"
+      SSM_STATE_PARAM           = aws_ssm_parameter.state.name
+      SSM_API_KEY_PARAM         = "/aiops/anthropic-api-key"
+      SSM_LANGFUSE_SECRET_PARAM = "/aiops/langfuse-secret-key"
+      LANGFUSE_PUBLIC_KEY       = var.langfuse_public_key
+      LANGFUSE_BASE_URL         = var.langfuse_base_url
+      SNS_ALERT_TOPIC_ARN       = aws_sns_topic.ops_alerts.arn
+      SNS_ESCALATE_TOPIC_ARN    = aws_sns_topic.manager_escalations.arn
+      THRESHOLD_MIN_RECORDS     = "0"
+      ESCALATION_HOURS          = "2"
     }
   }
 }

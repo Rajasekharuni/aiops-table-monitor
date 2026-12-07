@@ -93,6 +93,7 @@ echo "Packaging Lambda artifacts in ${BUILD_DIR}..."
 cp lambda/monitor.py "${BUILD_DIR}/"
 cp lambda/claude_analyzer.py "${BUILD_DIR}/"
 cp lambda/sanitizer.py "${BUILD_DIR}/"
+cp lambda/langfuse_tracer.py "${BUILD_DIR}/"
 
 pip install -r lambda/requirements.txt -t "${BUILD_DIR}" --platform manylinux2014_x86_64 --only-binary=:all: --quiet || \
 pip install -r lambda/requirements.txt -t "${BUILD_DIR}" --quiet

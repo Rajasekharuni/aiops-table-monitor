@@ -29,6 +29,7 @@ except ImportError:
 
 from sanitizer import sanitize_log_lines
 from claude_analyzer import ClaudeAnalyzer
+from langfuse_tracer import LangfuseTracer
 
 # Setup structured logging
 logger = logging.getLogger()
@@ -43,6 +44,10 @@ ATHENA_OUTPUT_S3 = os.environ.get("ATHENA_OUTPUT_S3", "")
 
 SSM_STATE_PARAM = os.environ.get("SSM_STATE_PARAM", f"/aiops/{TABLE_NAME.lower()}/state")
 SSM_API_KEY_PARAM = os.environ.get("SSM_API_KEY_PARAM", "/aiops/anthropic-api-key")
+SSM_LANGFUSE_SECRET_PARAM = os.environ.get("SSM_LANGFUSE_SECRET_PARAM", "/aiops/langfuse-secret-key")
+
+LANGFUSE_PUBLIC_KEY = os.environ.get("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_BASE_URL = os.environ.get("LANGFUSE_BASE_URL", "https://us.cloud.langfuse.com")
 
 SNS_ALERT_TOPIC_ARN = os.environ.get("SNS_ALERT_TOPIC_ARN", "")
 SNS_ESCALATE_TOPIC_ARN = os.environ.get("SNS_ESCALATE_TOPIC_ARN", "")
@@ -76,6 +81,19 @@ def get_anthropic_api_key() -> str:
         return response["Parameter"]["Value"]
     except Exception as e:
         logger.error(f"Failed to fetch Anthropic API key from SSM {SSM_API_KEY_PARAM}: {e}")
+        return ""
+
+
+def get_langfuse_secret_key() -> str:
+    """Retrieves Langfuse Secret Key from SSM Parameter Store or environment."""
+    env_key = os.environ.get("LANGFUSE_SECRET_KEY")
+    if env_key:
+        return env_key
+    try:
+        ssm = get_client("ssm")
+        response = ssm.get_parameter(Name=SSM_LANGFUSE_SECRET_PARAM, WithDecryption=True)
+        return response["Parameter"]["Value"]
+    except Exception:
         return ""
 
 
@@ -330,12 +348,20 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         # Retrieve and sanitize error logs
         error_logs = fetch_recent_error_logs(LOG_GROUP_NAME, limit=15)
 
-        # Initialize Claude Analyzer
+        # Initialize Langfuse Tracer and Claude Analyzer
         api_key = get_anthropic_api_key()
+        lf_secret = get_langfuse_secret_key()
+        tracer = LangfuseTracer(
+            secret_key=lf_secret,
+            public_key=LANGFUSE_PUBLIC_KEY,
+            base_url=LANGFUSE_BASE_URL
+        ) if lf_secret else None
+
         analyzer = ClaudeAnalyzer(
             api_key=api_key,
             primary_model=CLAUDE_PRIMARY_MODEL,
-            fallback_model=CLAUDE_FALLBACK_MODEL
+            fallback_model=CLAUDE_FALLBACK_MODEL,
+            tracer=tracer
         ) if api_key else None
 
         # Level 1 Alert: 1st breaching hour
